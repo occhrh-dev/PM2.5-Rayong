@@ -7,21 +7,73 @@ const AIR4THAI_URLS = [
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
   'Access-Control-Max-Age': '86400',
 };
 
-function jsonResponse(data, status = 200) {
+function jsonResponse(data, status = 200, cacheControl = null) {
   return Response.json(data, {
     status,
     headers: {
       ...CORS_HEADERS,
-      'Cache-Control': status === 200
+      'Cache-Control': cacheControl ?? (status === 200
         ? 'public, max-age=60, s-maxage=60, must-revalidate'
-        : 'no-store',
+        : 'no-store'),
       'Vary': 'Origin',
     },
   });
+}
+
+function getThaiDateParts(now = new Date()) {
+  const bangkok = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const iso = bangkok.toISOString();
+  return {
+    day: iso.slice(0, 10),   // YYYY-MM-DD (UTC+7)
+    month: iso.slice(0, 7),  // YYYY-MM (UTC+7)
+  };
+}
+
+async function handleVisits(request, env, increment) {
+  if (!env?.DB) {
+    console.error(JSON.stringify({ event: 'visits_db_missing' }));
+    return jsonResponse({ error: 'Visit counter storage not configured' }, 503, 'no-store');
+  }
+
+  const { day, month } = getThaiDateParts();
+
+  try {
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS daily_visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)'
+    ).run();
+
+    if (increment) {
+      await env.DB.prepare(
+        'INSERT INTO daily_visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1'
+      ).bind(day).run();
+    }
+
+    const row = await env.DB.prepare(
+      `SELECT
+        COALESCE(SUM(CASE WHEN day = ? THEN count ELSE 0 END), 0) AS today,
+        COALESCE(SUM(count), 0) AS monthTotal
+      FROM daily_visits
+      WHERE day LIKE ?`
+    ).bind(day, `${month}-%`).first();
+
+    return jsonResponse({
+      date: day,
+      month,
+      today: Number(row?.today ?? 0),
+      monthTotal: Number(row?.monthTotal ?? 0),
+    }, 200, 'no-store');
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: 'visits_query_failed',
+      increment,
+      message: error instanceof Error ? error.message : 'unknown error',
+    }));
+    return jsonResponse({ error: 'Visit counter unavailable' }, 500, 'no-store');
+  }
 }
 
 function normalizeStations(payload) {
@@ -52,11 +104,25 @@ function normalizeStations(payload) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    if (url.pathname === '/visit') {
+      if (request.method !== 'POST') {
+        return jsonResponse({ error: 'Method not allowed' }, 405, 'no-store');
+      }
+      return handleVisits(request, env, true);
+    }
+
+    if (url.pathname === '/stats') {
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        return jsonResponse({ error: 'Method not allowed' }, 405, 'no-store');
+      }
+      return handleVisits(request, env, false);
     }
 
     if (!['GET', 'HEAD'].includes(request.method)) {

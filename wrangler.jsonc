@@ -5,6 +5,16 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1
-  }
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pm25-rayong-visits",
+      "database_id": "478edede-3f8a-4b56-ace0-0c4a4bfa43a4"
+    }
+  ]
 }
