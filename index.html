@@ -84,7 +84,7 @@
 <header>
   <h1>🌫️ PM2.5 จังหวัดระยอง</h1>
   <span class="sub">รายตำบล · ข้อมูล GISTDA</span>
-  <span id="visitStats" class="visit-stats" title="ยอดเข้าชมหน้าเว็บ (นับ 1 ครั้งต่อเบราว์เซอร์ต่อวัน)">👁️ วันนี้ – · เดือนนี้ –</span>
+  <span id="visitStats" class="visit-stats" title="ยอดเข้าชมหน้าเว็บ (นับ 1 ครั้งต่อเบราว์เซอร์ต่อวัน)">👁️ วันนี้ – · เดือนนี้ – · ทั้งหมด –</span>
   <span id="updated">กำลังโหลด…</span>
   <button id="refreshBtn" onclick="loadPM(true)">รีเฟรช</button>
   <button id="stnBtn" onclick="toggleStations()" style="background:#0E7C7B;border:none;color:#fff;padding:5px 14px;border-radius:14px;font-size:13px;cursor:pointer">📍 สถานีวัดจริง</button>
@@ -612,7 +612,8 @@ async function trackVisit(){
     }
     const today=Number.isFinite(Number(d.today))?Number(d.today).toLocaleString('th-TH'):'–';
     const month=Number.isFinite(Number(d.monthTotal))?Number(d.monthTotal).toLocaleString('th-TH'):'–';
-    el.textContent=`👁️ วันนี้ ${today} · เดือนนี้ ${month}`;
+    const total=Number.isFinite(Number(d.total))?Number(d.total).toLocaleString('th-TH'):'–';
+    el.textContent=`👁️ วันนี้ ${today} · เดือนนี้ ${month} · ทั้งหมด ${total}`;
   }catch(e){
     console.warn('visit counter unavailable',e);
     el.style.display='none';

@@ -55,9 +55,9 @@ async function handleVisits(request, env, increment) {
     const row = await env.DB.prepare(
       `SELECT
         COALESCE(SUM(CASE WHEN day = ? THEN count ELSE 0 END), 0) AS today,
-        COALESCE(SUM(count), 0) AS monthTotal
-      FROM daily_visits
-      WHERE day LIKE ?`
+        COALESCE(SUM(CASE WHEN day LIKE ? THEN count ELSE 0 END), 0) AS monthTotal,
+        COALESCE(SUM(count), 0) AS total
+      FROM daily_visits`
     ).bind(day, `${month}-%`).first();
 
     return jsonResponse({
@@ -65,6 +65,7 @@ async function handleVisits(request, env, increment) {
       month,
       today: Number(row?.today ?? 0),
       monthTotal: Number(row?.monthTotal ?? 0),
+      total: Number(row?.total ?? 0),
     }, 200, 'no-store');
   } catch (error) {
     console.error(JSON.stringify({
