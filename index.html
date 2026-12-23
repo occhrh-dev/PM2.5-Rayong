@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PM2.5 ระยอง — ค่าฝุ่นรายตำบล Real-time</title>
+<meta name="description" content="ติดตามค่าฝุ่น PM2.5 จังหวัดระยอง รายตำบล 58 ตำบล 8 อำเภอ ข้อมูลจาก GISTDA และสถานีวัดจริง Air4Thai พร้อมกราฟย้อนหลังและคาดการณ์">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://occhrh-dev.github.io/PM2.5-Rayong/">
+<meta property="og:title" content="PM2.5 จังหวัดระยอง — ค่าฝุ่นรายตำบล Real-time">
+<meta property="og:description" content="เช็กค่าฝุ่น PM2.5 รายตำบล 58 ตำบล 8 อำเภอ ข้อมูลจาก GISTDA และสถานีวัดจริง Air4Thai">
+<meta property="og:image" content="https://occhrh-dev.github.io/PM2.5-Rayong/icons/icon-512.png">
+<meta property="og:locale" content="th_TH">
+<meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#16324a">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -16,7 +24,7 @@
     --c-unh:#F49C3B; --c-vunh:#E8503B; --c-nodata:#B8C2CC;
   }
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Sarabun','Segoe UI',sans-serif}
-  body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
   header{background:#16324a;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;z-index:10}
   header h1{font-size:17px;font-weight:700}
   header .sub{font-size:12px;opacity:.75}
@@ -37,6 +45,7 @@
   .donate-name{font-size:13.5px;font-weight:700;color:#16324a;margin-bottom:12px}
   .donate-save{display:inline-block;background:#16324a;color:#fff;text-decoration:none;padding:7px 18px;border-radius:16px;font-size:13px;font-weight:600}
   .donate-save:hover{background:#1f4668}
+  .donate-hint{font-size:11.5px;color:#778;margin-top:8px;line-height:1.4}
   #mapwrap{flex:1;position:relative}
   #map{position:absolute;inset:0}
   @media (max-width:640px){
@@ -75,7 +84,7 @@
 <header>
   <h1>🌫️ PM2.5 จังหวัดระยอง</h1>
   <span class="sub">รายตำบล · ข้อมูล GISTDA</span>
-  <span id="visitStats" class="visit-stats" title="ยอดเข้าชมหน้าเว็บ (นับทุกครั้งที่เปิดหน้า)">👁️ วันนี้ – · เดือนนี้ –</span>
+  <span id="visitStats" class="visit-stats" title="ยอดเข้าชมหน้าเว็บ (นับ 1 ครั้งต่อเบราว์เซอร์ต่อวัน)">👁️ วันนี้ – · เดือนนี้ –</span>
   <span id="updated">กำลังโหลด…</span>
   <button id="refreshBtn" onclick="loadPM(true)">รีเฟรช</button>
   <button id="stnBtn" onclick="toggleStations()" style="background:#0E7C7B;border:none;color:#fff;padding:5px 14px;border-radius:14px;font-size:13px;cursor:pointer">📍 สถานีวัดจริง</button>
@@ -108,6 +117,7 @@
     <img class="donate-qr" src="assets/promptpay-qr.jpg" alt="PromptPay QR Code สำหรับสนับสนุนโครงการ PM2.5 ระยอง">
     <div class="donate-name">พร้อมเพย์ / เป๋าตัง: โชคสยาม แกล้วเกษตรกรณ์</div>
     <a class="donate-save" href="assets/promptpay-qr.jpg" download="pm25-rayong-promptpay.jpg">💾 บันทึกรูป QR</a>
+    <div class="donate-hint">ใน LINE / Facebook หรือ iPhone ให้กดค้างที่รูป QR เพื่อบันทึก</div>
   </div>
 </div>
 <script>
@@ -119,6 +129,7 @@ const GISTDA_AMPHOE_URL = 'https://pm25.gistda.or.th/rest/getPm25byAmphoePred3?p
 // สถานี Air4Thai ดึงสดผ่าน Worker; data/air4thai.json ใช้เฉพาะเมื่อปลายทางสดล่ม
 const AIR4THAI_LIVE_URL = 'https://pm25-rayong-air4thai.occ-hrh.workers.dev/';
 const VISIT_API_URL = 'https://pm25-rayong-air4thai.occ-hrh.workers.dev/visit';
+const VISIT_STATS_URL = 'https://pm25-rayong-air4thai.occ-hrh.workers.dev/stats';
 const AIR4THAI_REFRESH_MIN = 10;
 // ประวัติรายวันเก็บโดย GitHub Actions ลงไฟล์ static ใน repo
 const DAILY_URL = 'data/daily.json';
@@ -174,10 +185,17 @@ async function init(){
     streets:`https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_KEY}`,
     sat:`https://api.maptiler.com/maps/hybrid/style.json?key=${MAPTILER_KEY}`
   };
-  map = new maplibregl.Map({
-    container:'map', style:STYLES.streets,
-    center:[101.35,12.85], zoom:9.3
-  });
+  try{
+    map = new maplibregl.Map({
+      container:'map', style:STYLES.streets,
+      center:[101.35,12.85], zoom:9.3
+    });
+  }catch(e){
+    console.error('MapLibre WebGL init failed',e);
+    document.getElementById('updated').textContent='⚠️ เบราว์เซอร์ไม่รองรับแผนที่ (WebGL)';
+    document.getElementById('map').innerHTML='<div style="padding:24px;text-align:center;color:#445;font-size:14px">เบราว์เซอร์หรืออุปกรณ์นี้ไม่รองรับการแสดงแผนที่ (WebGL) กรุณาลองเปิดด้วย Chrome, Safari หรือ Edge เวอร์ชันล่าสุด</div>';
+    return;
+  }
   map.addControl(new maplibregl.NavigationControl(),'bottom-right');
 
   map.on('load',()=>{
@@ -571,13 +589,27 @@ function applyData(ts){
   document.getElementById('updated').textContent='อัปเดต: '+new Date(ts).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.';
 }
 
+function getThaiDayKey(){
+  return new Date(Date.now() + 7*60*60*1000).toISOString().slice(0,10);
+}
+
 async function trackVisit(){
   const el=document.getElementById('visitStats');
   if(!el) return;
+  const visitKey='pm25_rayong_last_visit_day';
+  const todayKey=getThaiDayKey();
+  let alreadyCounted=false;
+  try{ alreadyCounted=localStorage.getItem(visitKey)===todayKey; }catch(e){}
   try{
-    const r=await fetch(VISIT_API_URL,{method:'POST',cache:'no-store'});
+    const r=await fetch(alreadyCounted?VISIT_STATS_URL:VISIT_API_URL,{
+      method:alreadyCounted?'GET':'POST',
+      cache:'no-store'
+    });
     if(!r.ok) throw new Error('HTTP '+r.status);
     const d=await r.json();
+    if(!alreadyCounted){
+      try{ localStorage.setItem(visitKey,d.date||todayKey); }catch(e){}
+    }
     const today=Number.isFinite(Number(d.today))?Number(d.today).toLocaleString('th-TH'):'–';
     const month=Number.isFinite(Number(d.monthTotal))?Number(d.monthTotal).toLocaleString('th-TH'):'–';
     el.textContent=`👁️ วันนี้ ${today} · เดือนนี้ ${month}`;
@@ -603,7 +635,7 @@ document.addEventListener('keydown',e=>{
 
 trackVisit();
 init();
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
